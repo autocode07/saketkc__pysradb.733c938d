@@ -226,24 +226,6 @@ class SRAweb(SRAdb):
                 urls, columns=["run_accession", "ena_fastq_http", "ena_fastq_ftp"]
             )
 
-    def create_esummary_params(self, esearchresult, db="sra"):
-        query_key = esearchresult["querykey"]
-        webenv = esearchresult["webenv"]
-        retstart = esearchresult["retstart"]
-
-        # TODO this should be adaptive to build
-        # upon using the 'count' result in esearch result,
-        # Currently only supports a max of 500 records.
-        # retmax = esearchresult["retmax"]
-        retmax = 500
-
-        return [
-            ("query_key", query_key),
-            ("WebEnv", webenv),
-            ("retstart", retstart),
-            ("retmax", retmax),
-        ]
-
     def get_esummary_response(self, db, term, usehistory="y"):
 
         assert db in ["sra", "geo"]
@@ -696,14 +678,6 @@ class SRAweb(SRAdb):
         )
         return gse_df[["study_alias", "study_accession"]].drop_duplicates()
 
-    def gsm_to_srp(self, gsm, **kwargs):
-        gsm_df = self.fetch_gds_results(gsm, **kwargs)
-        gsm_df = gsm_df[gsm_df.entrytype == "GSE"]
-        gsm_df = gsm_df.rename(
-            columns={"accession": "experiment_alias", "SRA": "study_accession"}
-        )
-        return gsm_df[["experiment_alias", "study_accession"]].drop_duplicates()
-
     def gsm_to_srr(self, gsm, **kwargs):
         gsm_df = self.fetch_gds_results(gsm, **kwargs)
         gsm_df = gsm_df.rename(
@@ -797,21 +771,6 @@ class SRAweb(SRAdb):
         """Get SRX for a SRR"""
         srr_df = self.sra_metadata(srr)
         return _order_first(srr_df, ["run_accession", "experiment_accession"])
-
-    def srs_to_gsm(self, srs, **kwargs):
-        """Get GSM for a SRS"""
-        srx_df = self.srs_to_srx(srs)
-        time.sleep(self.sleep_time)
-        gsm_df = self.srx_to_gsm(srx_df.experiment_accession.tolist(), **kwargs)
-        srs_df = srx_df.merge(gsm_df, on="experiment_accession")
-        return _order_first(srs_df, ["sample_accession", "experiment_alias"])
-
-    def srx_to_gsm(self, srx, **kwargs):
-        gsm_df = self.fetch_gds_results(srx, **kwargs)
-        gsm_df = gsm_df[gsm_df.entrytype == "GSM"].rename(
-            columns={"SRA": "experiment_accession", "accession": "experiment_alias"}
-        )
-        return gsm_df[["experiment_accession", "experiment_alias"]]
 
     def srs_to_srx(self, srs, **kwargs):
         """Get SRX for a SRS"""
