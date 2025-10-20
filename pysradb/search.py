@@ -1604,17 +1604,6 @@ class GeoSearch(SraSearch):
             self.search_sra = False
         if not any(self.geo_fields.values()):
             self.search_geo = False
-        if not self.search_geo and not self.search_sra:
-            raise MissingQueryException()
-        # Narrowing down the total number of eligible uids
-        if self.fields["query"]:
-            self.fields["query"] += " AND sra gds[Filter]"
-        elif self.search_sra:
-            self.fields["query"] = "sra gds[Filter]"
-        if self.geo_fields["query"]:
-            self.geo_fields["query"] += " AND gds sra[Filter]"
-        elif self.search_geo:
-            self.geo_fields["query"] = "gds sra[Filter]"
 
     def _format_geo_query_string(self):
         term = ""
