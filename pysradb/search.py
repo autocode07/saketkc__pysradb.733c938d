@@ -718,125 +718,6 @@ class SraSearch(QuerySearch):
 
     """
 
-    def __init__(
-        self,
-        verbosity=2,
-        return_max=20,
-        query=None,
-        accession=None,
-        organism=None,
-        layout=None,
-        mbases=None,
-        publication_date=None,
-        platform=None,
-        selection=None,
-        source=None,
-        strategy=None,
-        title=None,
-        suppress_validation=False,
-    ):
-        super().__init__(
-            verbosity,
-            return_max,
-            query,
-            accession,
-            organism,
-            layout,
-            mbases,
-            publication_date,
-            platform,
-            selection,
-            source,
-            strategy,
-            title,
-            suppress_validation,
-        )
-        self.entries = {}
-        self.number_entries = 0
-        self.uids = []
-
-    def search(self):
-        # Step 1: retrieves the list of uids that satisfies the input
-        # search query
-        payload = self._format_request()
-        try:
-            r = requests_3_retries().get(
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
-                params=payload,
-                timeout=SEARCH_REQUEST_TIMEOUT,
-            )
-            r.raise_for_status()
-            self.uids = r.json()["esearchresult"]["idlist"]
-
-            # Step 2: retrieves the detailed information for each uid
-            # returned, in groups of SRA_SEARCH_GROUP_SIZE.
-            if not self.uids:
-                print(
-                    f"No results found for the following search query: \n {self.fields}"
-                )
-                return  # If no queries found, return nothing
-            pbar = tqdm(total=len(self.uids))
-            for i in range(0, len(self.uids), SRA_SEARCH_GROUP_SIZE):
-                current_uids = ",".join(
-                    self.uids[i : min(i + SRA_SEARCH_GROUP_SIZE, len(self.uids))]
-                )
-                pbar.update(min(SRA_SEARCH_GROUP_SIZE, len(self.uids) - i))
-                payload2 = {"db": "sra", "retmode": "xml", "id": current_uids}
-
-                r = requests_3_retries().get(
-                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
-                    params=payload2,
-                    timeout=SEARCH_REQUEST_TIMEOUT,
-                    stream=True,
-                )
-                r.raise_for_status()
-                r.raw.decode_content = True
-                self._format_response(r.raw)
-            pbar.close()
-            self._format_result()
-
-        except requests.exceptions.Timeout:
-            sys.exit(f"Connection to the server has timed out. Please retry.")
-        except requests.exceptions.HTTPError:
-            sys.exit(
-                f"HTTPError: This is likely caused by an invalid search query: "
-                f"\nURL queried: {r.url} \nUser query: {self.fields}"
-            )
-
-    def get_uids(self):
-        """Get NCBI uids retrieved during this search query.
-
-        Note: There is a chance that some uids retrieved do not appear in
-        the search result output (Refer to #88)
-        """
-        return self.uids
-
-    def _format_query_string(self):
-        term = ""
-        if self.fields["query"]:
-            term += self.fields["query"] + " AND "
-        if self.fields["accession"]:
-            term += self.fields["accession"] + "[Accession] AND "
-        if self.fields["organism"]:
-            term += self.fields["organism"] + "[Organism] AND "
-        if self.fields["layout"]:
-            term += self.fields["layout"] + "[Layout] AND "
-        if self.fields["mbases"]:
-            term += str(self.fields["mbases"]) + "[Mbases] AND "
-        if self.fields["publication_date"]:
-            term += self.fields["publication_date"].replace("-", "/") + "[PDAT] AND "
-        if self.fields["platform"]:
-            term += self.fields["platform"] + "[Platform] AND "
-        if self.fields["selection"]:
-            term += self.fields["selection"] + "[Selection] AND "
-        if self.fields["source"]:
-            term += self.fields["source"] + "[Source] AND "
-        if self.fields["strategy"]:
-            term += self.fields["strategy"] + "[Strategy] AND "
-        if self.fields["title"]:
-            term += self.fields["title"] + "[Title] AND "
-        return term[:-5]  # Removing trailing " AND "
-
     def _format_request(self):
         payload = {
             "db": "sra",
@@ -845,88 +726,6 @@ class SraSearch(QuerySearch):
             "retmax": self.return_max,
         }
         return payload
-
-    def _format_response(self, content):
-        field_categories = [
-            "EXPERIMENT",
-            "SUBMISSION",
-            "ORGANISATION",
-            "STUDY",
-            "SAMPLE",
-            "Pool",
-            "RUN_SET",
-        ]
-        for event, elem in Et.iterparse(content):
-            if elem.tag == "EXPERIMENT_PACKAGE":
-                self.number_entries += 1
-            elif elem.tag in field_categories:
-                self._parse_entry(elem)
-        for field in self.entries:
-            if len(self.entries[field]) < self.number_entries:
-                self.entries[field] += [""] * (
-                    self.number_entries - len(self.entries[field])
-                )
-
-    def _format_result(self):
-        self.df = pd.DataFrame.from_dict(self.entries).replace(
-            r"^\s*$", "N/A", regex=True
-        )
-        self.entries.clear()
-        if self.df.empty:
-            return
-        # Tabulate statistics
-        self._update_stats()
-
-        columns = list(self.df.columns)
-        important_columns = [
-            "study_accession",
-            "experiment_accession",
-            "experiment_title",
-            "design_description",
-            "sample_taxon_id",
-            "sample_scientific_name",
-            "experiment_library_strategy",
-            "experiment_library_source",
-            "experiment_library_selection",
-            "sample_accession",
-            "sample_alias",
-            "experiment_instrument_model",
-            "pool_member_spots",
-            "run_1_size",
-            "run_1_accession",
-            "run_1_total_spots",
-            "run_1_total_bases",
-        ]
-        temp_cols = []
-        for col in important_columns:
-            if col in columns:
-                temp_cols.append(col)
-                columns.remove(col)
-        important_columns = temp_cols
-        if self.verbosity <= 1:
-            temp_dfs = []
-            for col in self.df.columns:
-                if re.match("run_[0-9]+_accession", col):
-                    temp_df = self.df[[col, "experiment_title"]]
-                    temp_df = temp_df[temp_df[col] != "N/A"].rename(
-                        columns={
-                            col: "run_accession",
-                            "experiment_title": "experiment_title",
-                        }
-                    )
-                    temp_dfs.append(temp_df)
-            run_dataframe = pd.concat(temp_dfs)
-            run_dataframe.sort_values(by=["run_accession"], kind="mergesort")
-            self.df = run_dataframe
-        if self.verbosity == 0:
-            self.df = self.df[["run_accession"]]
-        elif self.verbosity == 1:
-            pass  # df has already been formatted above
-        elif self.verbosity == 2:
-            self.df = self.df[important_columns]
-        elif self.verbosity == 3:
-            self.df = self.df[important_columns + sorted(columns)]
-        self.df.dropna(how="all")
 
     def _parse_entry(self, entry_root):
         """Parses a subset of the XML tree from request stream
@@ -1119,6 +918,158 @@ class SraSearch(QuerySearch):
             self.number_entries - len(self.entries[field_name])
         ) + [field_content]
 
+    def __init__(
+        self,
+        verbosity=2,
+        return_max=20,
+        query=None,
+        accession=None,
+        organism=None,
+        layout=None,
+        mbases=None,
+        publication_date=None,
+        platform=None,
+        selection=None,
+        source=None,
+        strategy=None,
+        title=None,
+        suppress_validation=False,
+    ):
+        super().__init__(
+            verbosity,
+            return_max,
+            query,
+            accession,
+            organism,
+            layout,
+            mbases,
+            publication_date,
+            platform,
+            selection,
+            source,
+            strategy,
+            title,
+            suppress_validation,
+        )
+        self.entries = {}
+        self.number_entries = 0
+        self.uids = []
+
+    def _format_response(self, content):
+        field_categories = [
+            "EXPERIMENT",
+            "SUBMISSION",
+            "ORGANISATION",
+            "STUDY",
+            "SAMPLE",
+            "Pool",
+            "RUN_SET",
+        ]
+        for event, elem in Et.iterparse(content):
+            if elem.tag == "EXPERIMENT_PACKAGE":
+                self.number_entries += 1
+            elif elem.tag in field_categories:
+                self._parse_entry(elem)
+        for field in self.entries:
+            if len(self.entries[field]) < self.number_entries:
+                self.entries[field] += [""] * (
+                    self.number_entries - len(self.entries[field])
+                )
+
+    def _merge_selected_columns(self, regex):
+        columns = list(self.df.filter(regex=regex, axis=1).columns)
+        if not columns:
+            series = pd.Series(dtype="object")
+        elif len(columns) == 1:
+            series = self.df[columns[0]]
+        else:
+            series = self.df[columns[0]].append(
+                [self.df[c] for c in columns[1:]], ignore_index=True
+            )
+        return series[series != "N/A"]
+
+    def search(self):
+        # Step 1: retrieves the list of uids that satisfies the input
+        # search query
+        payload = self._format_request()
+        try:
+            r = requests_3_retries().get(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+                params=payload,
+                timeout=SEARCH_REQUEST_TIMEOUT,
+            )
+            r.raise_for_status()
+            self.uids = r.json()["esearchresult"]["idlist"]
+
+            # Step 2: retrieves the detailed information for each uid
+            # returned, in groups of SRA_SEARCH_GROUP_SIZE.
+            if not self.uids:
+                print(
+                    f"No results found for the following search query: \n {self.fields}"
+                )
+                return  # If no queries found, return nothing
+            pbar = tqdm(total=len(self.uids))
+            for i in range(0, len(self.uids), SRA_SEARCH_GROUP_SIZE):
+                current_uids = ",".join(
+                    self.uids[i : min(i + SRA_SEARCH_GROUP_SIZE, len(self.uids))]
+                )
+                pbar.update(min(SRA_SEARCH_GROUP_SIZE, len(self.uids) - i))
+                payload2 = {"db": "sra", "retmode": "xml", "id": current_uids}
+
+                r = requests_3_retries().get(
+                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+                    params=payload2,
+                    timeout=SEARCH_REQUEST_TIMEOUT,
+                    stream=True,
+                )
+                r.raise_for_status()
+                r.raw.decode_content = True
+                self._format_response(r.raw)
+            pbar.close()
+            self._format_result()
+
+        except requests.exceptions.Timeout:
+            sys.exit(f"Connection to the server has timed out. Please retry.")
+        except requests.exceptions.HTTPError:
+            sys.exit(
+                f"HTTPError: This is likely caused by an invalid search query: "
+                f"\nURL queried: {r.url} \nUser query: {self.fields}"
+            )
+
+    def _format_query_string(self):
+        term = ""
+        if self.fields["query"]:
+            term += self.fields["query"] + " AND "
+        if self.fields["accession"]:
+            term += self.fields["accession"] + "[Accession] AND "
+        if self.fields["organism"]:
+            term += self.fields["organism"] + "[Organism] AND "
+        if self.fields["layout"]:
+            term += self.fields["layout"] + "[Layout] AND "
+        if self.fields["mbases"]:
+            term += str(self.fields["mbases"]) + "[Mbases] AND "
+        if self.fields["publication_date"]:
+            term += self.fields["publication_date"].replace("-", "/") + "[PDAT] AND "
+        if self.fields["platform"]:
+            term += self.fields["platform"] + "[Platform] AND "
+        if self.fields["selection"]:
+            term += self.fields["selection"] + "[Selection] AND "
+        if self.fields["source"]:
+            term += self.fields["source"] + "[Source] AND "
+        if self.fields["strategy"]:
+            term += self.fields["strategy"] + "[Strategy] AND "
+        if self.fields["title"]:
+            term += self.fields["title"] + "[Title] AND "
+        return term[:-5]  # Removing trailing " AND "
+
+    def get_uids(self):
+        """Get NCBI uids retrieved during this search query.
+
+        Note: There is a chance that some uids retrieved do not appear in
+        the search result output (Refer to #88)
+        """
+        return self.uids
+
     def _update_stats(self):
         # study
         self.stats["study"] = self.df["study_accession"].nunique()
@@ -1201,17 +1152,66 @@ class SraSearch(QuerySearch):
             .astype(str)
         )
 
-    def _merge_selected_columns(self, regex):
-        columns = list(self.df.filter(regex=regex, axis=1).columns)
-        if not columns:
-            series = pd.Series(dtype="object")
-        elif len(columns) == 1:
-            series = self.df[columns[0]]
-        else:
-            series = self.df[columns[0]].append(
-                [self.df[c] for c in columns[1:]], ignore_index=True
-            )
-        return series[series != "N/A"]
+    def _format_result(self):
+        self.df = pd.DataFrame.from_dict(self.entries).replace(
+            r"^\s*$", "N/A", regex=True
+        )
+        self.entries.clear()
+        if self.df.empty:
+            return
+        # Tabulate statistics
+        self._update_stats()
+
+        columns = list(self.df.columns)
+        important_columns = [
+            "study_accession",
+            "experiment_accession",
+            "experiment_title",
+            "design_description",
+            "sample_taxon_id",
+            "sample_scientific_name",
+            "experiment_library_strategy",
+            "experiment_library_source",
+            "experiment_library_selection",
+            "sample_accession",
+            "sample_alias",
+            "experiment_instrument_model",
+            "pool_member_spots",
+            "run_1_size",
+            "run_1_accession",
+            "run_1_total_spots",
+            "run_1_total_bases",
+        ]
+        temp_cols = []
+        for col in important_columns:
+            if col in columns:
+                temp_cols.append(col)
+                columns.remove(col)
+        important_columns = temp_cols
+        if self.verbosity <= 1:
+            temp_dfs = []
+            for col in self.df.columns:
+                if re.match("run_[0-9]+_accession", col):
+                    temp_df = self.df[[col, "experiment_title"]]
+                    temp_df = temp_df[temp_df[col] != "N/A"].rename(
+                        columns={
+                            col: "run_accession",
+                            "experiment_title": "experiment_title",
+                        }
+                    )
+                    temp_dfs.append(temp_df)
+            run_dataframe = pd.concat(temp_dfs)
+            run_dataframe.sort_values(by=["run_accession"], kind="mergesort")
+            self.df = run_dataframe
+        if self.verbosity == 0:
+            self.df = self.df[["run_accession"]]
+        elif self.verbosity == 1:
+            pass  # df has already been formatted above
+        elif self.verbosity == 2:
+            self.df = self.df[important_columns]
+        elif self.verbosity == 3:
+            self.df = self.df[important_columns + sorted(columns)]
+        self.df.dropna(how="all")
 
 
 class EnaSearch(QuerySearch):
