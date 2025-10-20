@@ -798,13 +798,10 @@ class SRAweb(SRAdb):
         srr_df = self.sra_metadata(srr)
         return _order_first(srr_df, ["run_accession", "experiment_accession"])
 
-    def srs_to_gsm(self, srs, **kwargs):
+    def srs_to_gsm(self, srs):
         """Get GSM for a SRS"""
-        srx_df = self.srs_to_srx(srs)
-        time.sleep(self.sleep_time)
-        gsm_df = self.srx_to_gsm(srx_df.experiment_accession.tolist(), **kwargs)
-        srs_df = srx_df.merge(gsm_df, on="experiment_accession")
-        return _order_first(srs_df, ["sample_accession", "experiment_alias"])
+        """TODO: Implement this function"""
+        pass
 
     def srx_to_gsm(self, srx, **kwargs):
         gsm_df = self.fetch_gds_results(srx, **kwargs)
