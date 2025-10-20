@@ -1214,7 +1214,7 @@ class SraSearch(QuerySearch):
         return series[series != "N/A"]
 
 
-class EnaSearch(QuerySearch):
+class EnaSearch():
     """Subclass of QuerySearch that implements search via querying ENA API
 
 
