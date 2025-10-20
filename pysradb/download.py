@@ -111,14 +111,8 @@ def md5_validate_file(file_path, md5_hash):
     return observed_md5.hexdigest() == md5_hash
 
 
-def download_file(
-    url,
-    file_path,
-    md5_hash=None,
-    timeout=10,
-    block_size=1024 * 1024,
-    show_progress=False,
-):
+def download_file(url, file_path, md5_hash=None, timeout=10, block_size=
+    1024 * 1024, show_progress=False):
     """Resumable download.
     Expect the server to support byte ranges.
 
@@ -137,46 +131,60 @@ def download_file(
     show_progress: bool
                    Show progress bar
     """
+    # Handle FTP URLs
     if url.startswith("ftp."):
         url = "ftp://" + url
-        session = requests.Session()
-    else:
-        session = requests
-    if os.path.exists(file_path) and os.path.getsize(file_path):
-        return
-    tmp_file_path = file_path + ".part"
-    first_byte = os.path.getsize(tmp_file_path) if os.path.exists(tmp_file_path) else 0
-    file_mode = "ab" if first_byte else "wb"
-    file_size = -1
+    
+    # Check if file already exists for resumable download
+    resume_header = {}
+    initial_pos = 0
+    if os.path.exists(file_path):
+        initial_pos = os.path.getsize(file_path)
+        resume_header['Range'] = f'bytes={initial_pos}-'
+    
     try:
-        file_size = int(session.head(url).headers["Content-length"])
-        headers = {"Range": "bytes=%s-" % first_byte}
-        r = session.get(url, headers=headers, stream=True)
-        if show_progress:
-            desc = "Downloading {}".format(url.split("/")[-1])
-            pbar = tqdm(
-                total=file_size,
-                initial=first_byte,
-                unit="B",
-                unit_scale=True,
-                desc=desc,
-            )
-        with open(tmp_file_path, file_mode) as f:
-            for chunk in r.iter_content(chunk_size=block_size):
-                if chunk:  # filter out keep-alive new chunks
+        # Make request with resumable headers
+        response = requests_3_retries().get(url, headers=resume_header, stream=True, timeout=timeout)
+        response.raise_for_status()
+        
+        # Get total file size
+        if 'content-range' in response.headers:
+            total_size = int(response.headers['content-range'].split('/')[-1])
+        elif 'content-length' in response.headers:
+            total_size = int(response.headers['content-length']) + initial_pos
+        else:
+            total_size = None
+        
+        # Create directory if it doesn't exist
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        
+        # Open file in append mode if resuming, otherwise write mode
+        mode = 'ab' if initial_pos > 0 else 'wb'
+        
+        with open(file_path, mode) as f:
+            # Initialize progress bar if requested
+            if show_progress and total_size:
+                pbar = tqdm(total=total_size, initial=initial_pos, unit='B', unit_scale=True, desc=os.path.basename(file_path))
+            
+            # Download in chunks
+            for chunk in response.iter_content(chunk_size=block_size):
+                if chunk:  # filter out keep-alive chunks
                     f.write(chunk)
-                    if show_progress:
-                        pbar.update(block_size)
-        if show_progress:
-            pbar.close()
-    except IOError as e:
-        sys.stderr.write("IO Error - {}\n".format(e))
-    finally:
-        # Move the temp file to desired location
-        if file_size == os.path.getsize(tmp_file_path):
-            # if there's a hash value, validate the file
-            if md5_hash and not md5_validate_file(tmp_file_path, md5_hash):
-                raise Exception("Error validating the file against its MD5 hash")
-            shutil.move(tmp_file_path, file_path)
-        elif file_size == -1:
-            raise Exception("Error getting Content-Length from server: %s" % url)
+                    if show_progress and total_size:
+                        pbar.update(len(chunk))
+            
+            if show_progress and total_size:
+                pbar.close()
+    
+    except requests.exceptions.RequestException as e:
+        print(f"Error downloading {url}: {e}")
+        # Remove partial file if download failed
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        raise
+    
+    # Validate MD5 hash if provided
+    if md5_hash and os.path.exists(file_path):
+        if not md5_validate_file(file_path, md5_hash):
+            os.remove(file_path)
+            raise ValueError(f"MD5 hash validation failed for {file_path}")
