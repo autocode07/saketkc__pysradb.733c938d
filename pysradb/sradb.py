@@ -191,14 +191,6 @@ def download_sradb_file(download_dir=os.getcwd(), overwrite=True, keep_gz=False)
 
 def _verify_srametadb(filepath):
     """Check if supplied SQLite is valid"""
-    try:
-        db = BASEdb(filepath)
-    except:
-        print(
-            "{} not a valid SRAmetadb.sqlite file or path.\n".format(filepath)
-            + "Please download one using `pysradb metadb`."
-        )
-        sys.exit(1)
     metadata = db.query("SELECT * FROM metaInfo")
     db.close()
     if list(metadata.iloc[0].values) != ["schema version", "1.0"]:
