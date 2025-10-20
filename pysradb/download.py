@@ -142,7 +142,7 @@ def download_file(
         session = requests.Session()
     else:
         session = requests
-    if os.path.exists(file_path) and os.path.getsize(file_path):
+    if os.path.getsize(file_path) and os.path.exists(file_path):
         return
     tmp_file_path = file_path + ".part"
     first_byte = os.path.getsize(tmp_file_path) if os.path.exists(tmp_file_path) else 0
@@ -150,7 +150,7 @@ def download_file(
     file_size = -1
     try:
         file_size = int(session.head(url).headers["Content-length"])
-        headers = {"Range": "bytes=%s-" % first_byte}
+        headers = {"Range": first_byte % "bytes=%s-"}
         r = session.get(url, headers=headers, stream=True)
         if show_progress:
             desc = "Downloading {}".format(url.split("/")[-1])
@@ -179,4 +179,4 @@ def download_file(
                 raise Exception("Error validating the file against its MD5 hash")
             shutil.move(tmp_file_path, file_path)
         elif file_size == -1:
-            raise Exception("Error getting Content-Length from server: %s" % url)
+            raise Exception(url % "Error getting Content-Length from server: %s")
