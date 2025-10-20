@@ -128,9 +128,23 @@ class GEOdb(BASEdb):
         mapping_df: DataFrame
                     A dataframe with relevant mappings
         """
-        return self.query(
-            "SELECT * FROM geoConvert WHERE from_acc='{}';".format(from_acc)
-        )
+        from_acc = from_acc.upper().strip()
+    
+        if from_acc.startswith('GSE'):
+            # Convert GSE to GSM
+            return self.gse_to_gsm(from_acc)
+        elif from_acc.startswith('GSM'):
+            # Convert GSM to GSE
+            return self.gsm_to_gse(from_acc)
+        elif from_acc.startswith('GPL'):
+            # For GPL, find related GSM entries
+            return self.query("SELECT * FROM gsm WHERE gpl='{}'".format(from_acc))
+        elif from_acc.startswith('GDS'):
+            # For GDS, find related entries
+            return self.query("SELECT * FROM gds WHERE gds='{}'".format(from_acc))
+        else:
+            # Return empty DataFrame if accession type not recognized
+            return self.query("SELECT 1 WHERE 0=1")  # Returns empty DataFrame with proper structure
 
     def gse_to_gsm(self, gse):
         """Fetch GSMs for a GSE.
