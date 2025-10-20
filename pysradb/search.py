@@ -1111,13 +1111,12 @@ class SraSearch(QuerySearch):
         field_content: str
             Value to be added
         """
+        # If this field doesn't exist yet, create it and pad with empty strings
         if field_name not in self.entries:
-            self.entries[field_name] = []
-        if len(self.entries[field_name]) > self.number_entries:
-            return
-        self.entries[field_name] += [""] * (
-            self.number_entries - len(self.entries[field_name])
-        ) + [field_content]
+            self.entries[field_name] = [""] * (self.number_entries - 1)
+    
+        # Add the content to this field
+        self.entries[field_name].append(str(field_content) if field_content is not None else "")
 
     def _update_stats(self):
         # study
