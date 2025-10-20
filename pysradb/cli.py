@@ -38,35 +38,22 @@ class ArgParser(argparse.ArgumentParser):
 
 
 def _print_save_df(df, saveto=None):
-    if saveto:
-        if saveto.lower().endswith(".csv"):
-            #  if the save file format is csv
-            df.to_csv(saveto, index=False, header=True)
-        else:
-            df.to_csv(saveto, index=False, header=True, sep="\t")
+    """TODO: Implement this function"""
+    if saveto is None:
+        print(df.to_string(index=False))
     else:
-        if len(df.index):
-            to_print = (
-                df.replace(r"[\s]{2,}|\t", " ", regex=True)
-                .to_string(
-                    index=False,
-                    justify="left",
-                    header=False,
-                    col_space=0,
-                )
-                .lstrip()
-            )
-            to_print_split = to_print.split("\n")
-            to_print_split = map(lambda x: re.sub(r"\s\s+", "\t", x), to_print_split)
-            to_print = ["\t".join(df.columns)]
-            for line in to_print_split:
-                to_print.append(line.lstrip())
-            to_print = list(
-                map(lambda line: line.encode("ascii", "replace").decode(), to_print)
-            )
-            for line in to_print:
-                sys.stdout.write(line + os.linesep)
-            sys.stdout.flush()
+        # Determine file format based on extension
+        if saveto.endswith('.csv'):
+            df.to_csv(saveto, index=False)
+        elif saveto.endswith('.tsv') or saveto.endswith('.txt'):
+            df.to_csv(saveto, index=False, sep='\t')
+        elif saveto.endswith('.json'):
+            df.to_json(saveto, orient='records', indent=2)
+        elif saveto.endswith('.xlsx'):
+            df.to_excel(saveto, index=False)
+        else:
+            # Default to CSV format
+            df.to_csv(saveto, index=False)
 
 
 def _check_sradb_file(db):
