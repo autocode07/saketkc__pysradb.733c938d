@@ -867,67 +867,6 @@ class SraSearch(QuerySearch):
                     self.number_entries - len(self.entries[field])
                 )
 
-    def _format_result(self):
-        self.df = pd.DataFrame.from_dict(self.entries).replace(
-            r"^\s*$", "N/A", regex=True
-        )
-        self.entries.clear()
-        if self.df.empty:
-            return
-        # Tabulate statistics
-        self._update_stats()
-
-        columns = list(self.df.columns)
-        important_columns = [
-            "study_accession",
-            "experiment_accession",
-            "experiment_title",
-            "design_description",
-            "sample_taxon_id",
-            "sample_scientific_name",
-            "experiment_library_strategy",
-            "experiment_library_source",
-            "experiment_library_selection",
-            "sample_accession",
-            "sample_alias",
-            "experiment_instrument_model",
-            "pool_member_spots",
-            "run_1_size",
-            "run_1_accession",
-            "run_1_total_spots",
-            "run_1_total_bases",
-        ]
-        temp_cols = []
-        for col in important_columns:
-            if col in columns:
-                temp_cols.append(col)
-                columns.remove(col)
-        important_columns = temp_cols
-        if self.verbosity <= 1:
-            temp_dfs = []
-            for col in self.df.columns:
-                if re.match("run_[0-9]+_accession", col):
-                    temp_df = self.df[[col, "experiment_title"]]
-                    temp_df = temp_df[temp_df[col] != "N/A"].rename(
-                        columns={
-                            col: "run_accession",
-                            "experiment_title": "experiment_title",
-                        }
-                    )
-                    temp_dfs.append(temp_df)
-            run_dataframe = pd.concat(temp_dfs)
-            run_dataframe.sort_values(by=["run_accession"], kind="mergesort")
-            self.df = run_dataframe
-        if self.verbosity == 0:
-            self.df = self.df[["run_accession"]]
-        elif self.verbosity == 1:
-            pass  # df has already been formatted above
-        elif self.verbosity == 2:
-            self.df = self.df[important_columns]
-        elif self.verbosity == 3:
-            self.df = self.df[important_columns + sorted(columns)]
-        self.df.dropna(how="all")
-
     def _parse_entry(self, entry_root):
         """Parses a subset of the XML tree from request stream
 
