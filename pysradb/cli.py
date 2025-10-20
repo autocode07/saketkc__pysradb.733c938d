@@ -59,8 +59,6 @@ def _print_save_df(df, saveto=None):
             to_print_split = to_print.split("\n")
             to_print_split = map(lambda x: re.sub(r"\s\s+", "\t", x), to_print_split)
             to_print = ["\t".join(df.columns)]
-            for line in to_print_split:
-                to_print.append(line.lstrip())
             to_print = list(
                 map(lambda line: line.encode("ascii", "replace").decode(), to_print)
             )
