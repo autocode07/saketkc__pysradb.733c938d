@@ -454,7 +454,6 @@ class QuerySearch:
         if type(stat) != dict:
             return f"  {stat_header}: {stat}\n"
         keys = sorted(stat.keys())
-        stat_breakdown = "\n"
         for key in keys:
             stat_breakdown += f"\t  {key}:  {stat[key]}\n"
         return f"  {stat_header}: {stat_breakdown}\n"
